@@ -141,7 +141,7 @@ function orders() {
   <div class="row wrap"><h1 class="g" style="flex-basis:auto;min-width:max-content">יום ${DN[dow(A.day)]} ${dm(A.day)}</h1><span class="tag ${A.open ? 'k' : 'r'}">${!A.open ? 'סגור' : late(A) ? 'פתוח עד סגירה ידנית' : 'פתוח עד ' + dl(A.deadline)}</span></div>
   <section class="card"><div class="row"><h2 class="g">${got} מתוך ${all} הזמינו</h2>${btn('list', 0, 'הצג שמות', 'l s')}</div>${bar(got, all)}</section>
   <div class="cols">${A.suppliers.map(s => { const n = s.lines.reduce((q, l) => q + l.qty, 0), ch = s.last && LS(s.last.lines) !== LS(s.lines); return `<section class="card"><div class="row">${tile(supIcon(CF.dishes.filter(d => d.supplier_id === s.id)))}<h2 class="g">${esc(s.name)}</h2><span class="big">${n}</span></div>
-    ${s.last ? `<p class="tag ${ch ? 'r' : 'k'}" style="white-space:normal;border-radius:12px">${ch ? 'ההזמנות השתנו מאז שנוצר המסמך ב-' : 'המסמך נוצר ב-'}${dm(new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(s.last.at)))} ${hm(s.last.at)}</p>` : ''}
+    ${s.last && !A.open ? `<p class="tag ${ch ? 'r' : 'k'}" style="white-space:normal;border-radius:12px">${ch ? (n ? 'ההזמנות השתנו מאז שנוצר המסמך ב-' : 'אין יותר הזמנות. קיים מסמך קודם מ-') : 'המסמך נוצר ב-'}${dm(new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(s.last.at)))} ${hm(s.last.at)}</p>` : ''}
     <div class="row"><button class="btn g" data-a="make" data-v="${s.id}" ${n && !A.open ? '' : 'disabled'}>צור הזמנה</button><button class="btn l g" data-a="list" data-v="${s.id}" ${n ? '' : 'disabled'}>הצג הזמנות</button></div>${n && A.open ? '<p class="mut sm">אפשר ליצור הזמנה אחרי שהיום נסגר.</p>' : ''}</section>`; }).join('')}</div>`;
 }
 function people() {
