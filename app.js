@@ -9,8 +9,8 @@ const dow = d => new Date(d + 'T12:00:00Z').getUTCDay();
 const dm = d => { const [, m, x] = d.split('-'); return +x + '.' + +m; };
 const addDay = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
-const dl = t => 'יום ' + new Date(t).toLocaleDateString('he-IL', { weekday: 'long', timeZone: TZ }).replace('יום ', '') + ' בשעה ' + hm(t);
-let me = null, H = null, day = null, view = 'home', tab = 'orders', A = null, F = '', P = [], CF = null, sel = null, busy = false, sup = null;
+const dl = t => hm(t) === '00:00' ? 'חצות, בלילה שבין שבת לראשון' : 'יום ' + new Date(t).toLocaleDateString('he-IL', { weekday: 'long', timeZone: TZ }).replace('יום ', '') + ' בשעה ' + hm(t);
+let me = null, H = null, day = null, view = 'home', tab = 'orders', A = null, F = '', P = [], CF = null, DS = null, sel = null, busy = false, sup = null;
 
 function toast(m) { const t = $('toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 3500); }
 const errText = e => /fetch|network/i.test(e?.message || '') ? 'אין חיבור לשרת. כדאי לבדוק אינטרנט ולנסות שוב' : e?.message || 'משהו השתבש, כדאי לנסות שוב';
@@ -61,15 +61,16 @@ async function start() {
 }
 async function load() {
   try {
-    if (view === 'home') { H = await rpc('app_home'); if (!H.days.some(d => d.day === day)) day = (H.days.find(d => d.open && !d.order) || H.days.find(d => d.open) || H.days[0])?.day; }
-    else if (tab === 'orders') { CF = await rpc('admin_config'); if (!A) { let d = CF.today; for (let i = 1; i < 8; i++) { d = addDay(CF.today, i); if (CF.weekdays.includes(dow(d))) break; } A = { day: d }; } A = await rpc('admin_day', { p_day: A.day }); }
+    if (view === 'home') { H = await rpc('app_home'); if (!H.days.some(d => d.day === day)) day = (H.days.find(d => d.open && !d.order) || H.days.find(d => d.open) || H.days.find(d => d.day >= H.today) || H.days[4]).day; }
+    else if (tab === 'orders') { [CF, DS] = await Promise.all([rpc('admin_config'), rpc('admin_week')]); if (!DS.days.some(d => d.day === A?.day)) A = DS.days.find(d => d.open) || DS.days.find(d => d.day >= CF.today) || DS.days[4]; A = await rpc('admin_day', { p_day: A.day }); }
     else if (tab === 'people') P = await rpc('admin_people');
-    else CF = await rpc('admin_config');
+    else [CF, DS] = await Promise.all([rpc('admin_config'), rpc('admin_week')]);
     draw();
   } catch (e) { if (/הרשאה/.test(e.message || '')) { view = 'home'; return start(); } toast(errText(e)); if (!H) app.innerHTML = `<div class="center"><h1>הדף לא נטען</h1>${btn('retry', '', 'ניסיון נוסף')}</div>`; }
 }
 const topbar = () => `<div class="top"><div class="in ${view === 'home' ? '' : 'wide'}">${logo()}${me.role === 'admin' ? `<button data-a="view" data-v="home" class="${view === 'home' ? 'on' : ''}">הזמנה</button><button data-a="view" data-v="admin" class="${view === 'admin' ? 'on' : ''}">ניהול</button>` : ''}<button data-a="out">התנתקות</button></div></div>`;
-const chip = (d, on, extra, has) => `<button class="day ${has ? 'has' : ''}" data-a="day" data-v="${d}" aria-pressed="${on}">${DN[dow(d)]}<b>${dm(d)}</b><small>${extra}</small></button>`;
+const late = d => new Date(d.deadline) <= new Date();
+const chip = (d, on, open, extra, has) => `<button class="day ${has ? 'has' : ''}" data-a="day" data-v="${d}" aria-pressed="${on}">${DN[dow(d)]}<b>${dm(d)}</b><span class="tag ${open ? 'k' : 'r'}">${open ? 'פתוח' : 'סגור'}</span>${extra ? `<small>${extra}</small>` : ''}</button>`;
 function draw() {
   const a = document.activeElement?.id, c = document.activeElement?.selectionStart, dx = app.querySelector('.days')?.scrollLeft;
   app.innerHTML = topbar() + `<main class="in ${view === 'home' ? '' : 'wide'}">${view === 'home' ? home() : admin()}</main>`;
@@ -82,26 +83,26 @@ const bag = '<svg viewBox="0 0 320 130" aria-hidden="true"><rect width="320" hei
 const sups = () => [...new Map(H.dishes.map(x => [x.supplier_id, x.supplier]))].map(([id, name]) => ({ id, name }));
 const today = () => H.days.find(x => x.day === day);
 const NOSUP = 'ספק סגור להזמנות ביום זה', NODISH = 'המנה אינה זמינה';
-const card = (a, v, art, name, sub, off) => `<button class="dish ${off ? 'off' : ''}" data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${art}<span class="t"><h2>${esc(name)}</h2><span class="mut">${esc(sub)}</span>${off ? `<span class="tag r" style="justify-self:start;margin-top:6px">${off}</span>` : ''}</span></button>`;
-const supCards = a => `<div class="dishes">${sups().map(s => { const l = H.dishes.filter(x => x.supplier_id === s.id); return card(a, s.id, bag, s.name, l.length > 4 ? l.length + ' מנות, עם תוספות לבחירה' : l.map(x => x.name).join(', '), today().no_suppliers.includes(s.id) && NOSUP); }).join('') || '<p class="mut">אין כרגע מנות פתוחות.</p>'}</div>`;
-const dishCards = s => `<div class="dishes ${H.dishes.filter(x => x.supplier_id === s).length > 4 ? 'rows' : ''}">${H.dishes.filter(x => x.supplier_id === s).map(x => card('dish', x.id, pic(x.kind), x.name, x.description, today().no_dishes.includes(x.id) && NODISH)).join('')}</div>`;
-const step = (s, a) => { const x = sups().find(y => y.id === s); return x && !today().no_suppliers.includes(s) ? `<div class="row"><h2 class="g">${esc(x.name)}</h2>${btn(a, '', 'חזרה לספקים', 'l s')}</div>${dishCards(s)}` : `<h2>בוחרים ספק</h2>${supCards(a)}`; };
+const card = (a, v, art, name, sub, off) => `<button class="dish ${off ? 'off' : ''}" data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${art}<span class="t"><h2>${esc(name)}</h2>${sub ? `<span class="mut">${esc(sub)}</span>` : ''}${off ? `<span class="tag r" style="justify-self:start;margin-top:6px">${off}</span>` : ''}</span></button>`;
+const supCards = a => `<div class="dishes">${sups().map(s => { const l = H.dishes.filter(x => x.supplier_id === s.id); return card(a, s.id, bag, s.name, l.length > 4 ? l.length + ' מנות, בוחרים גם תוספות' : l.map(x => x.name).join(', '), today().no_suppliers.includes(s.id) && NOSUP); }).join('') || '<p class="mut">אין כרגע מנות פתוחות.</p>'}</div>`;
+const dishCards = s => { const l = H.dishes.filter(x => x.supplier_id === s), many = l.length > 4; return `<div class="dishes ${many ? 'rows' : ''}">${l.map(x => card('dish', x.id, many ? '' : pic(x.kind), x.name, many ? '' : x.description, today().no_dishes.includes(x.id) && NODISH)).join('')}</div>`; };
+const step = (s, a) => { const x = sups().find(y => y.id === s); return x && !today().no_suppliers.includes(s) ? `<div class="row"><h2 class="g">${esc(x.name)}</h2>${btn(a, '', 'חזרה לספקים', 'l s')}</div>${dishCards(s)}` : `<h2>בא לי לאכול</h2>${supCards(a)}`; };
 
 const note = (d, o) => { const m = d.no_suppliers.includes(o.supplier_id) ? NOSUP : d.no_dishes.includes(o.dish_id) || (o.gone && d.open) ? NODISH : d.open && o.missing ? 'לא נבחרו העדפות למנה' : ''; return m ? `<p class="tag r" style="white-space:normal;border-radius:12px;margin-top:6px">${m}.${d.open ? ' כדאי להחליף מנה.' : ' כדאי לפנות לסגל.'}</p>` : ''; };
 function home() {
   const d = H.days.find(x => x.day === day), first = esc(H.name.split(' ')[0]);
   if (!d) return `<h1>היי ${first}</h1><p class="mut">אין כרגע ימים פתוחים להזמנה.</p>`;
-  const o = d.order, name = d.day === H.today ? 'היום' : 'ביום ' + DN[dow(d.day)];
+  const over = H.today > H.days[H.days.length - 1].day, o = d.order, name = d.day === H.today ? 'היום' : 'ביום ' + DN[dow(d.day)];
   const body = o ? `<section class="dish">${pic(o.kind)}<div class="t"><span class="tag k" style="justify-self:start">הוזמן</span><h2>${esc(o.dish)}</h2><p class="mut">${esc(o.supplier)} · מגיע ב-${H.arrival}</p>${o.prefs ? `<p>${esc(o.prefs)}</p>` : ''}${note(d, o)}${d.open ? `<div class="row" style="margin-top:10px">${btn('swap', '', 'החלפת מנה', 'l s')}${btn('cancel', d.day, 'ביטול', 'r s')}</div>` : ''}</div></section>`
     : d.open ? step(sup, 'sup')
-      : `<section class="card"><h2>${d.closed !== null ? 'אין משלוח ביום הזה' : H.ordering_open ? 'ההזמנות ליום הזה נסגרו' : 'ההזמנות סגורות כרגע'}</h2><p class="mut">${d.closed ? esc(d.closed) : 'לא רשומה לך הזמנה.'}</p></section>`;
+      : `<section class="card"><h2>${over ? 'השבוע נגמר' : 'היום סגור להזמנות'}</h2><p class="mut">${over ? 'ההזמנות לשבוע הבא עוד לא נפתחו.' : 'לא רשומה לך הזמנה.'}</p></section>`;
   return `<div><p class="mut">היי ${first}</p><h1>${o ? 'הצהריים שלך ' + name : 'מה אוכלים ' + name + '?'}</h1></div>
-  <div class="days" role="group" aria-label="בחירת יום">${H.days.map(x => chip(x.day, x.day === day, x.order ? esc(x.order.dish) : x.open ? 'פתוח' : 'סגור', x.order)).join('')}</div>
-  ${body}${d.open ? `<p class="mut sm">אפשר להזמין ולשנות עד ${dl(d.deadline)}.</p>` : ''}`;
+  <div class="days" role="group" aria-label="בחירת יום">${H.days.map(x => chip(x.day, x.day === day, x.open, x.order ? esc(x.order.dish) : '', x.order)).join('')}</div>
+  ${body}${d.open ? `<p class="mut sm">${late(d) ? 'היום פתוח להזמנות עד שהסגל יסגור אותו' : 'אפשר להזמין ולשנות עד ' + dl(d.deadline)}.</p>` : ''}`;
 }
 const need = g => g.min === g.max ? (g.max === 1 ? 'בוחרים אפשרות אחת' : 'בוחרים ' + g.max) : g.min ? `בוחרים ${g.min} עד ${g.max}` : 'אפשר עד ' + g.max;
 const ready = x => x.options.every(g => (sel.ch[g.name] || []).length >= g.min);
-const groups = x => x.options.map((g, i) => { const c = sel.ch[g.name] || []; return `<div><h3>${esc(g.name)}</h3><p class="mut sm" style="margin-bottom:8px">${need(g)}</p><div class="chips" role="group" aria-label="${esc(g.name)}">${g.items.map((it, j) => { const on = c.includes(it); return `<button data-a="pref" data-v="${i}|${j}" aria-pressed="${on}" ${!on && g.max > 1 && c.length >= g.max ? 'disabled' : ''}>${esc(it)}</button>`; }).join('')}</div></div>`; }).join('');
+const groups = x => x.options.map((g, i) => { const c = sel.ch[g.name] || []; return `<div><h3>${esc(g.name)}</h3><p class="mut sm" style="margin-bottom:8px">${need(g)}</p><div class="picks" role="group" aria-label="${esc(g.name)}">${g.items.map((it, j) => { const on = c.includes(it); return `<button data-a="pref" data-v="${i}|${j}" aria-pressed="${on}" ${!on && g.max > 1 && c.length >= g.max ? 'disabled' : ''}>${esc(it)}</button>`; }).join('')}</div></div>`; }).join('');
 const selDish = () => (sel.person ? CF : H).dishes.find(y => y.id === sel.dish);
 function dishDlg(keep) {
   const x = selDish(), n = sel.days.length;
@@ -120,14 +121,14 @@ function admin() {
   return t + { orders, people, menu, settings }[tab]();
 }
 function orders() {
-  const days = []; for (let i = -1; days.length < 8; i++) { const d = addDay(CF.today, i); if (CF.weekdays.includes(dow(d)) || d === A.day) days.push(d); }
   const got = A.people.filter(p => p.dish), miss = A.people.filter(p => !p.dish), f = F.trim(), m = p => !f || p.name.includes(f);
   const row = p => `<button data-a="person" data-v="${p.id}"><span class="g">${esc(p.name)}</span><span class="${p.dish ? 'tag c' : 'mut sm'}">${p.dish ? esc(p.dish) : 'הוספה'}</span></button>`.replace('</span><span', p.prefs ? `<br><span class="mut sm">${esc(p.prefs)}</span></span><span` : '</span><span');
-  return `<div class="days">${days.map(d => chip(d, d === A.day, d === CF.today ? 'היום' : '', 0)).join('')}</div>
-  <div class="row wrap"><h1 class="g">יום ${DN[dow(A.day)]} ${dm(A.day)}</h1><span class="tag ${A.open ? 'k' : 'r'}">${A.closed !== null ? 'יום ללא משלוח' : A.open ? 'פתוח עד ' + dl(A.deadline) : 'סגור להזמנות'}</span></div>
+  return `<div class="days">${DS.days.map(d => chip(d.day, d.day === A.day, d.open, '', 0)).join('')}</div>
+  <div><button class="btn l f" data-a="week" ${DS.next ? '' : 'disabled'}>פתיחת הזמנות לשבוע הבא</button>${DS.next ? '' : '<p class="mut sm" style="margin-top:6px">הכפתור ייפתח כשהשבוע ייגמר, מיום שישי.</p>'}</div>
+  <div class="row wrap"><h1 class="g" style="flex-basis:auto;min-width:max-content">יום ${DN[dow(A.day)]} ${dm(A.day)}</h1><span class="tag ${A.open ? 'k' : 'r'}">${!A.open ? 'סגור' : late(A) ? 'פתוח עד סגירה ידנית' : 'פתוח עד ' + dl(A.deadline)}</span>${A.open ? btn('dayclose', '1', 'סגירת היום', 'r s') : A.day >= CF.today ? btn('dayclose', '', 'פתיחת היום', 'l s') : ''}</div>
   <div class="cols">${A.suppliers.map(s => { const n = s.lines.reduce((q, l) => q + l.qty, 0), ch = s.last && LS(s.last.lines) !== LS(s.lines); return `<section class="card"><div class="row"><h2 class="g">${esc(s.name)}</h2><span class="big">${n}</span></div>${s.lines.map(l => `<div class="qty"><b>${l.qty}</b><span>${esc(l.dish)}${l.prefs ? `<br><span class="mut sm">${esc(l.prefs)}</span>` : ''}</span></div>`).join('') || '<p class="mut">עוד אין הזמנות.</p>'}
     ${s.last ? `<p class="tag ${ch ? 'r' : 'k'}" style="white-space:normal;border-radius:12px">${ch ? 'ההזמנות השתנו מאז שנוצר המסמך ב-' : 'המסמך נוצר ב-'}${dm(new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(s.last.at)))} ${hm(s.last.at)}</p>` : ''}
-    <button class="btn f" data-a="make" data-v="${s.id}" ${n ? '' : 'disabled'}>צור הזמנה</button>
+    <button class="btn f" data-a="make" data-v="${s.id}" ${n && !A.open ? '' : 'disabled'}>צור הזמנה</button>${n && A.open ? '<p class="mut sm">אפשר ליצור הזמנה אחרי שהיום נסגר.</p>' : ''}
     <details ${OPEN.has(s.id) ? 'open' : ''} data-s="${s.id}"><summary>${s.blocked ? 'הספק חסום ביום זה' : s.dishes.some(d => d.blocked) ? 'יש מנה חסומה ביום זה' : 'חסימה ליום זה'}</summary><div class="list"><div><span class="g">כל הספק</span>${sw('block', 's|' + s.id, s.blocked, 'חסימת ' + s.name)}</div>${s.dishes.map(d => `<div><span class="g">${esc(d.name)}</span>${sw('block', 'd|' + d.id, d.blocked, 'חסימת ' + d.name)}</div>`).join('')}</div>${n ? '<p class="mut sm">חסימה לא מבטלת הזמנות שכבר נרשמו.</p>' : ''}</details></section>`; }).join('')}
   <section class="card"><h2>${got.length} הזמינו, ${miss.length} לא</h2><label class="fl" for="q">חיפוש לפי שם<input id="q" type="search" value="${esc(F)}"></label><div class="list">${[...got, ...miss].filter(m).map(row).join('') || '<p class="mut">אין שמות להצגה.</p>'}</div></section></div>`;
 }
@@ -141,15 +142,11 @@ function menu() {
 }
 function settings() {
   const c = CF;
-  return `<h1>איך אפשר להזמין</h1><div class="cols"><section class="card"><div class="row"><div class="g"><h2>הזמנות פתוחות</h2><p class="mut sm">כיבוי עוצר הזמנות חדשות ושינויים לכל הימים.</p></div>${sw('sopen', '', c.ordering_open, 'הזמנות פתוחות')}</div>
-  <div><h3 style="margin-bottom:8px">ימי משלוח</h3><div class="chips">${[0, 1, 2, 3, 4, 5].map(i => `<button data-a="swd" data-v="${i}" aria-pressed="${c.weekdays.includes(i)}">${DN[i]}</button>`).join('')}</div></div>
-  <label class="fl" for="cut">שעת סגירה, ערב לפני<input id="cut" type="time" value="${c.cutoff}"></label>
-  <label class="fl" for="sun">הזמנות ליום ראשון נסגרות<select id="sun">${[[3, 'ביום חמישי'], [2, 'ביום שישי'], [1, 'בשבת']].map(([v, n]) => `<option value="${v}" ${v === c.sunday_days_before ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <label class="fl" for="arr">שעת הגעה למתחם<input id="arr" type="time" value="${c.arrival}"></label>${btn('ssave', '', 'שמירה', 'f')}</section>
-  <section class="card"><h2>ימים ללא משלוח</h2><form id="cday" class="card" style="box-shadow:none;padding:0"><label class="fl" for="cd">תאריך<input id="cd" type="date" min="${c.today}" required></label><label class="fl" for="cr">סיבה, תוצג לחניכים<input id="cr" maxlength="80"></label><button class="btn l">סגירת היום</button></form><div class="list">${c.closed_days.map(x => `<div><span class="g">יום ${DN[dow(x.day)]} ${dm(x.day)}<br><span class="mut sm">${esc(x.reason)}</span></span>${btn('cdel', x.day, 'פתיחה', 'l s')}</div>`).join('')}</div></section></div>`;
+  return `<h1>שעות</h1><section class="card">
+  <label class="fl" for="cut">שעת סגירה, ערב לפני, ימי שני עד חמישי<input id="cut" type="time" value="${c.cutoff}"></label>
+  <label class="fl" for="sun">הזמנות ליום ראשון נסגרות במוצאי שבת בשעה<input id="sun" type="time" value="${DS.sunday_cutoff}"></label>
+  <label class="fl" for="arr">שעת הגעה למתחם<input id="arr" type="time" value="${c.arrival}"></label>${btn('ssave', '', 'שמירה', 'f')}</section>`;
 }
-const saveSettings = c => rpc('admin_save_settings', { p_open: c.ordering_open, p_weekdays: c.weekdays, p_cutoff: c.cutoff, p_sunday: c.sunday_days_before, p_arrival: c.arrival });
-function readTimes() { if ($('cut')) { CF.cutoff = $('cut').value || CF.cutoff; CF.arrival = $('arr').value || CF.arrival; CF.sunday_days_before = +$('sun').value; } }
 const KIND = { meat: 'מגש בשרי', veg: 'מגש צמחוני', pasta: 'פסטה', salad: 'סלט', bowl: 'קערה' };
 const optRow = (g = { name: '', min: 1, max: 1, items: [] }) => `<fieldset class="opt"><label class="fl">שם ההעדפה<input class="on" maxlength="40" required placeholder="רוטב" value="${esc(g.name)}"></label><label class="fl">אפשרויות, עם פסיק ביניהן<input class="oi" required value="${esc(g.items.join(', '))}"></label><div class="row"><label class="fl g">לפחות<input class="ol" type="number" min="0" max="40" required value="${g.min}"></label><label class="fl g">לכל היותר<input class="oh" type="number" min="1" max="40" required value="${g.max}"></label></div><button type="button" class="btn r s" data-a="optdel">הסרת ההעדפה</button></fieldset>`;
 const readOpts = f => [...f.querySelectorAll('.opt')].map(o => ({ name: o.querySelector('.on').value, items: o.querySelector('.oi').value.split(',').map(x => x.trim()).filter(Boolean), min: +o.querySelector('.ol').value, max: +o.querySelector('.oh').value }));
@@ -215,17 +212,16 @@ const ACT = {
   async dodel(v) { await rpc('admin_delete_person', { p_id: v }); close(); await load(); toast('המשתמש נמחק'); },
   dishnew(v) { dishForm({ supplier_id: +v, name: '', description: '', kind: 'meat', active: true, options: [] }); }, dishedit(v) { dishForm(CF.dishes.find(d => d.id === +v)); },
   async dishon(v) { const d = CF.dishes.find(x => x.id === +v); await rpc('admin_save_dish', { p_id: d.id, p_supplier: d.supplier_id, p_name: d.name, p_description: d.description, p_kind: d.kind, p_active: !d.active }); await load(); },
-  async sopen() { readTimes(); await saveSettings({ ...CF, ordering_open: !CF.ordering_open }); await load(); toast(CF.ordering_open ? 'ההזמנות נפתחו' : 'ההזמנות נעצרו'); },
-  async swd(v) { readTimes(); v = +v; await saveSettings({ ...CF, weekdays: CF.weekdays.includes(v) ? CF.weekdays.filter(x => x !== v) : [...CF.weekdays, v].sort() }); await load(); },
-  async ssave() { readTimes(); await saveSettings(CF); await load(); toast('ההגדרות נשמרו'); },
-  async cdel(v) { await rpc('admin_close_day', { p_day: v, p_closed: false, p_reason: '' }); await load(); toast('היום נפתח'); }
+  async ssave() { await rpc('admin_save_settings', { p_cutoff: $('cut').value || CF.cutoff, p_sunday: $('sun').value || DS.sunday_cutoff, p_arrival: $('arr').value || CF.arrival }); await load(); toast('ההגדרות נשמרו'); },
+  week() { const n = DS.next; open(`${X}<div class="pad"><div><h2>פתיחת הזמנות לשבוע הבא</h2><p>ההזמנות לימים ${dm(n)} עד ${dm(addDay(n, 4))} ייפתחו לכולם.</p></div><p class="tag r" style="white-space:normal;border-radius:12px;padding:12px">כל ההזמנות של השבוע שנגמר יימחקו לצמיתות, כולל ההזמנות שנוצרו לספקים. אי אפשר לשחזר אותן.</p><p class="mut">הנרשמים, הספקים, התפריט וההגדרות נשארים.</p>${btn('weekgo', n, 'מחיקה ופתיחת השבוע', 'r f')}${btn('close', '', 'חזרה', 'l f')}</div>`); },
+  async weekgo(v) { await rpc('admin_open_week', { p_week: v }); A = null; close(); await load(); toast('ההזמנות לשבוע הבא נפתחו'); },
+  async dayclose(v) { await rpc('admin_close_day', { p_day: A.day, p_closed: !!v }); await load(); toast(`יום ${DN[dow(A.day)]} ${dm(A.day)} ${v ? 'נסגר' : 'נפתח'}`); }
 };
 const FORM = {
   async sform() { await rpc('admin_save_supplier', { p_id: null, p_name: $('sn').value, p_active: true }); close(); await load(); toast('הספק נוסף'); },
   async reg() { await rpc('app_register', { p_name: $('nm').value }); return start(); },
   async pform(f) { const p = P.find(x => x.id === f.dataset.id); await rpc('admin_set_person', { p_id: p.id, p_name: $('pn').value, p_role: $('pr').value, p_status: $('ps').value }); close(); await load(); toast('נשמר'); },
-  async dform(f) { await rpc('admin_save_dish', { p_id: f.dataset.id ? +f.dataset.id : null, p_supplier: +f.dataset.s, p_name: $('dn').value, p_description: $('dd').value, p_kind: $('dk').value, p_active: f.dataset.on === 'true', p_options: readOpts(f) }); close(); await load(); toast('המנה נשמרה'); },
-  async cday() { await rpc('admin_close_day', { p_day: $('cd').value, p_closed: true, p_reason: $('cr').value }); await load(); toast('היום נסגר'); }
+  async dform(f) { await rpc('admin_save_dish', { p_id: f.dataset.id ? +f.dataset.id : null, p_supplier: +f.dataset.s, p_name: $('dn').value, p_description: $('dd').value, p_kind: $('dk').value, p_active: f.dataset.on === 'true', p_options: readOpts(f) }); close(); await load(); toast('המנה נשמרה'); }
 };
 async function run(f) { if (busy) return; busy = true; try { await f(); } catch (e) { toast(errText(e)); } busy = false; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => ACT[b.dataset.a](b.dataset.v, b)); else if (e.target === dlg) close(); });
