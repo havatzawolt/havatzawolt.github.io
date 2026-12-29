@@ -72,7 +72,7 @@ async function load() {
 const topbar = () => view === 'home'
   ? `<header class="top"><div class="in">${logo()}${me.role === 'admin' ? '<button class="lnk" data-a="view" data-v="admin">מעבר לניהול</button>' : ''}<button class="rd" data-a="acct" aria-label="החשבון שלי">${ic('user')}</button></div></header>`
   : `<header class="top adm"><div class="in wide">${logo()}<nav class="tabs" aria-label="ניהול">${[['orders', 'הזמנות'], ['people', 'נרשמים'], ['menu', 'תפריט'], ['settings', 'הגדרות']].map(([v, n]) => `<button data-a="tab" data-v="${v}" aria-pressed="${tab === v}">${ic(v)}${n}</button>`).join('')}</nav><button class="lnk" data-a="view" data-v="home">מעבר להזמנה שלי</button></div></header>`;
-const late = d => new Date(d.deadline) <= new Date();
+const late = d => (view === 'home' ? H : CF).auto === false || new Date(d.deadline) <= new Date(); // no closing hour ahead: open until a manager closes it
 const st = o => `<span class="${o ? 'k' : 'r'}">${o ? 'פתוח' : 'סגור'}</span>`;
 function draw() {
   const a = document.activeElement?.id, c = document.activeElement?.selectionStart, dx = app.querySelector('.days')?.scrollLeft;
@@ -109,7 +109,7 @@ function home() {
     : d.open ? venues() : `<section class="empty"><h2>${over ? 'השבוע נגמר' : 'יום ' + DN[dow(d.day)] + ' סגור להזמנות'}</h2><p class="mut">${over ? 'ההזמנות לשבוע הבא עוד לא נפתחו.' : 'לא רשומה לך הזמנה ליום הזה.'}</p></section>`;
   return `<h1>${o ? 'הצהריים שלך' : 'בא לי לאכול'}</h1>
   <div class="days" role="group" aria-label="בחירת יום">${H.days.map(x => `<button class="day ${x.order ? 'has' : ''}" data-a="day" data-v="${x.day}" aria-pressed="${x.day === day}">${DN[dow(x.day)]}<b>${dm(x.day)}</b>${st(x.open)}${x.order ? '<i class="ck" role="img" aria-label="הוזמן"></i>' : ''}</button>`).join('')}</div>
-  ${body}${d.open ? `<p class="mut">${late(d) ? 'היום פתוח להזמנות עד שהסגל יסגור אותו, ולא יאוחר משעה ' + H.arrival : (o ? 'אפשר לשנות עד ' : 'אפשר להזמין ולשנות עד ') + dl(d.deadline)}</p>` : ''}`;
+  ${body}${d.open ? `<p class="mut">${late(d) ? 'אפשר להזמין ולשנות עד שהסגל יסגור את היום, ולא יאוחר מיום ' + DN[dow(d.day)] + ' בשעה ' + H.arrival : (o ? 'אפשר לשנות עד ' : 'אפשר להזמין ולשנות עד ') + dl(d.deadline)}</p>` : ''}`;
 }
 const pickTitle = g => `בחר ${g.name}` + (g.max === 1 ? '' : g.min === g.max ? ` (${g.max})` : ` (עד ${g.max})`);
 const ready = x => sel.dish && x.options.every(g => (sel.ch[g.name] || []).length >= Math.min(g.min, left(x, g, sel.days).length));
@@ -142,7 +142,7 @@ function orders() {
   const got = A.people.filter(p => p.dish).length, all = A.people.length;
   const week = `<div class="week">${btn('week', '', 'פתיחת הזמנות לשבוע הבא', DS.next ? '' : 't').replace('data-a', DS.next ? 'data-a' : 'disabled data-a')}${DS.next ? '' : '<p class="mut sm">הכפתור ייפתח כשהשבוע ייגמר, מיום שישי.</p>'}</div>`;
   return `${DS.next ? week : ''}<div class="days adm">${DS.days.map(d => `<div class="dayc"><button class="day" data-a="day" data-v="${d.day}" aria-pressed="${d.day === A.day}"><span class="dn">${DN[dow(d.day)]} <b>${dm(d.day)}</b>${st(d.open)}</span><strong aria-label="${d.n} הזמנות">${d.n}</strong></button>${!d.served ? `<button class="btn s ${d.open ? 'x' : 't'}" data-a="dayclose" data-v="${d.day}|${d.open ? 1 : ''}" aria-label="${d.open ? 'סגירת' : 'פתיחת'} יום ${DN[dow(d.day)]}">${d.open ? 'סגירה' : 'פתיחה'}</button>` : ''}</div>`).join('')}</div>
-  <div class="ttl"><h1>יום ${DN[dow(A.day)]} ${dm(A.day)}</h1><span class="${A.open ? 'k' : 'r'}">${!A.open ? 'סגור להזמנות' : late(A) ? 'פתוח עד ' + CF.arrival + ', או עד סגירה ידנית' : 'פתוח עד ' + dl(A.deadline)}</span></div>
+  <div class="ttl"><h1>יום ${DN[dow(A.day)]} ${dm(A.day)}</h1><span class="${A.open ? 'k' : 'r'}">${!A.open ? 'סגור להזמנות' : late(A) ? 'פתוח עד סגירה ידנית, ולא יאוחר משעת ההגעה, ' + CF.arrival : 'פתוח עד ' + dl(A.deadline)}</span></div>
   <div class="board"><section class="card sum"><h2>הזמינו צהריים</h2><div class="huge">${got}</div><p class="mut">מתוך ${all} רשומים</p>${bar(got, all)}${btn('list', 0, 'הצג שמות', 't f')}</section>
   ${A.suppliers.map(s => { const n = s.lines.reduce((q, l) => q + l.qty, 0), ch = s.last?.changed; return `<section class="card sup">${banner(CF.dishes.filter(d => d.supplier_id === s.id))}<div class="od"><div class="row"><h2 class="g">${esc(s.name)}</h2><span class="tm big"><b>${n}</b>${n === 1 ? 'הזמנה' : 'הזמנות'}</span></div>
     ${s.last && !A.open ? `<p class="${ch ? 'warn' : 'k'}">${ch ? (n ? 'ההזמנות השתנו מאז שנוצר המסמך ב-' : 'אין יותר הזמנות. קיים מסמך קודם מ-') : 'המסמך נוצר ב-'}${dm(new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(s.last.at)))} ${hm(s.last.at)}</p>` : ''}
@@ -185,11 +185,20 @@ function counts(max) { const e = $('lmax'); if (max) e.dataset.want = max; const
 function settings() {
   const c = CF;
   return `<h1>הגדרות</h1><section class="card form">
-  <label class="fl" for="cut">שעת סגירה, ערב לפני, ימי שני עד חמישי<input id="cut" type="time" value="${c.cutoff}"></label>
-  <label class="fl" for="sun">הזמנות ליום ראשון נסגרות במוצאי שבת בשעה<input id="sun" type="time" value="${DS.sunday_cutoff}"></label>
-  <label class="fl" for="arr">שעת הגעה למתחם<input id="arr" type="time" value="${c.arrival}"></label>${btn('ssave', '', 'שמירה', 'f')}</section>`;
+  <div><div class="row"><h2 class="g">סגירה אוטומטית</h2><span class="st ${c.auto ? '' : 'no'}">${c.auto ? 'דלוקה' : 'כבויה'}</span>${sw('auto', c.auto ? '' : 1, c.auto, 'סגירה אוטומטית')}</div><p class="mut sm">${c.auto ? 'הימים נסגרים לבד לפי השעות כאן. אפשר גם לסגור ולפתוח יום ידנית.' : 'כל יום נשאר פתוח עד שמנהל סוגר אותו, ולא יאוחר משעת ההגעה.'}</p></div>
+  <label class="fl" for="cut">שעת סגירה, ערב לפני, ימי שני עד חמישי<input id="cut" type="time" value="${c.cutoff}" ${c.auto ? '' : 'disabled'}></label>
+  <label class="fl" for="sun">הזמנות ליום ראשון נסגרות במוצאי שבת בשעה<input id="sun" type="time" value="${DS.sunday_cutoff}" ${c.auto ? '' : 'disabled'}></label>
+  <label class="fl" for="arr">שעת הגעה למתחם<input id="arr" type="time" value="${c.arrival}"></label>
+  <div><h2>פרטים להזמנה לספק</h2><p class="mut sm">מופיעים בראש ההזמנה. שדה ריק לא מופיע.</p></div>
+  <label class="fl" for="con">איש קשר<input id="con" maxlength="60" autocomplete="off" value="${esc(c.contact)}"></label>
+  <label class="fl" for="tel">טלפון<input id="tel" type="tel" dir="ltr" style="text-align:right" maxlength="30" autocomplete="off" value="${esc(c.phone)}"></label>
+  <label class="fl" for="plc">יעד למשלוח<input id="plc" maxlength="120" autocomplete="off" value="${esc(c.place)}"></label>${btn('ssave', '', 'שמירה', 'f')}</section>`;
 }
-/* The order document: drawn on a canvas so Hebrew always renders, then wrapped as an A4 file. */
+/* The order document, as a PDF or a Word file with the same content. Empty details are left out. */
+const docTop = o => [[['ספק: ' + o.supplier]], [[`יום ${DN[dow(o.day)]}, ${dm(o.day)}.${o.day.slice(0, 4)}. שעת הגעה: ${o.arrival}`]], ...(o.contact ? [[['איש קשר: ' + o.contact]]] : []), ...(o.phone ? [[['טלפון: '], [o.phone, 1]]] : []), ...(o.place ? [[['יעד למשלוח: ' + o.place]]] : [])];
+const docSum = o => `סך הכול ${o.people.length === 1 ? 'מנה אחת' : o.people.length + ' מנות'}`;
+const docName = (o, x) => `הזמנה ${o.supplier} ${dm(o.day)}.${x}`;
+/* PDF: drawn on a canvas so Hebrew always renders, then wrapped as an A4 file. */
 async function makePdf(o) {
   await document.fonts.ready; const W = 1240, Hh = 1754, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = Hh;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#111'; g.direction = 'rtl'; g.textAlign = 'right';
@@ -200,9 +209,10 @@ async function makePdf(o) {
   const DX = R - 390;
   const rows = o.people.map(p => { const n = wrap(p.name, 36, 700, 360), a = wrap(p.dish, 36, 600, 610), b = p.prefs ? wrap(p.prefs, 32, 400, 620) : []; g.font = '600 36px Rubik, Arial, sans-serif'; const w = g.measureText(a[0]).width + 26; g.font = '400 32px Rubik, Arial, sans-serif'; const one = b.length && a.length === 1 && w + g.measureText(p.prefs).width <= 640; return { n, a, b, one: one && w, h: 20 + Math.max(n.length * 44, a.length * 44 + (one ? 0 : b.length * 40)) }; });
   const head = y => { g.fillRect(110, y, W - 220, 4); T('שם', R, y + 48, 32); T('מנה', DX, y + 48, 32); return y + 66; };
-  const pages = [[]], first = 450; let y = first + 66;
-  T('הזמנת צהריים', R, 170, 68, 700); T('ספק: ' + o.supplier, R, 250, 42); T(`יום ${DN[dow(o.day)]}, ${dm(o.day)}.${o.day.slice(0, 4)}. שעת הגעה: ${o.arrival}`, R, 312, 42);
-  T(`סך הכול ${o.people.length === 1 ? 'מנה אחת' : o.people.length + ' מנות'}`, R, 410, 46, 700);
+  const pages = [[]]; let y;
+  T('הזמנת צהריים', R, 170, 68, 700); y = 250;
+  for (const l of docTop(o)) for (const t of wrap(l.map(([t, ltr]) => ltr ? '\u2066' + t + '\u2069' : t).join(''), 42, 400, W - 220)) { T(t, R, y, 42); y += 60; }
+  T(docSum(o), R, y + 40, 46, 700); const first = y + 80; y = first + 66;
   for (const r of rows) { if (y + r.h > Hh - 110) { pages.push([]); y = 216; } pages[pages.length - 1].push(r); y += r.h; }
   for (const [i, page] of pages.entries()) {
     if (i) { g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#111'; T(`הזמנת צהריים, ${o.supplier}, ${dm(o.day)}`, R, 110, 38, 600); }
@@ -219,9 +229,32 @@ async function makePdf(o) {
     off[k + 1] = n; put(`${k + 1} 0 obj\n<</Type/XObject/Subtype/Image/Width ${W}/Height ${Hh}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`); put(jpg); put('\nendstream\nendobj\n');
   });
   const x = n; put(`xref\n0 ${N + 1}\n0000000000 65535 f \n` + off.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${N + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
-  return new File(parts, `הזמנה ${o.supplier} ${dm(o.day)}.pdf`, { type: 'application/pdf' });
+  return new File(parts, docName(o, 'pdf'), { type: 'application/pdf' });
 }
-let file = null;
+/* Word: the smallest valid document, right to left, packed as an uncompressed zip. */
+function makeDocx(o) {
+  const x = t => esc(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''), run = (t, z, b, ltr) => `<w:r><w:rPr>${b ? '<w:b/><w:bCs/>' : ''}<w:sz w:val="${z}"/><w:szCs w:val="${z}"/>${ltr ? '' : '<w:rtl/>'}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+  const par = (runs, after = 0, extra = '') => `<w:p><w:pPr>${extra}<w:bidi/><w:spacing w:before="0" w:after="${after}"/></w:pPr>${runs}</w:p>`;
+  const cell = (w, runs) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${par(runs)}</w:tc>`, A = 3300, B = 6338;
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"', h = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', M = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+  const fld = n => `<w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/><w:rtl/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${n} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run('1', 18)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+  const files = {
+    '[Content_Types].xml': `${h}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${M}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${M}styles+xml"/><Override PartName="/word/footer1.xml" ContentType="${M}footer+xml"/></Types>`,
+    '_rels/.rels': `${h}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `${h}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/footer" Target="footer1.xml"/></Relationships>`,
+    'word/styles.xml': `${h}<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="he-IL" w:bidi="he-IL"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`,
+    'word/footer1.xml': `${h}<w:ftr ${ns}><w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>${run('עמוד ', 18)}${fld('PAGE')}${run(' מתוך ', 18)}${fld('NUMPAGES')}</w:p></w:ftr>`,
+    'word/document.xml': `${h}<w:document ${ns}><w:body>${par(run('הזמנת צהריים', 40, 1), 120)}${docTop(o).map(l => par(l.map(([t, ltr]) => run(t, 24, 0, ltr)).join(''), 60)).join('')}${par(run(docSum(o), 28, 1), 160, '<w:keepNext/>')}<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${A + B}" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="12" w:space="0" w:color="111111"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="111111"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="111111"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${A}"/><w:gridCol w:w="${B}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${cell(A, run('שם', 20))}${cell(B, run('מנה', 20))}</w:tr>${o.people.map(p => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(A, run(p.name, 22, 1))}${cell(B, run(p.dish, 22, 1) + (p.prefs ? run('   ' + p.prefs, 20) : ''))}</w:tr>`).join('')}</w:tbl>${par('')}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1134" w:bottom="1000" w:left="1134" w:header="500" w:footer="500" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`
+  };
+  const E = new TextEncoder(), crc = b => { let c = -1; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; }, le = (...v) => new Uint8Array(v.flatMap(([n, z]) => Array.from({ length: z }, (_, i) => n >>> 8 * i & 255)));
+  const out = [], dir = []; let at = 0, dirLen = 0; const list = Object.entries(files);
+  for (const [n, t] of list) {
+    const N = E.encode(n), d = E.encode(t), meta = [[20, 2], [2048, 2], [0, 2], [0, 2], [33, 2], [crc(d), 4], [d.length, 4], [d.length, 4], [N.length, 2], [0, 2]], a = le([0x04034b50, 4], ...meta), c = le([0x02014b50, 4], [20, 2], ...meta, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]);
+    out.push(a, N, d); dir.push(c, N); at += a.length + N.length + d.length; dirLen += c.length + N.length;
+  }
+  return new File([...out, ...dir, le([0x06054b50, 4], [0, 2], [0, 2], [list.length, 2], [list.length, 2], [dirLen, 4], [at, 4], [0, 2])], docName(o, 'docx'), { type: M + 'document' });
+}
+let file = null, made = null;
 const save = f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
 const ACT = {
@@ -279,14 +312,16 @@ const ACT = {
     open(`<div class="pad"><h2>להסיר את ${esc(d ? d.name : g ? g.name : s.name)}?</h2><p>${d ? 'המנה לא תופיע יותר בתפריט. אפשר להוסיף אותה שוב בכל רגע.' : g ? 'במנות של ' + esc(s.name) + ' לא יבחרו יותר ' + esc(g.name) + '. הזמנות שכבר נרשמו לא משתנות.' : 'הספק וכל המנות שלו לא יופיעו יותר. אם מוסיפים שוב ספק באותו השם, המנות חוזרות איתו.'}</p>${saved(n)}${btn('ermgo', v, 'הסרה', 'x f')}${btn('close', '', 'להשאיר', 't f')}</div>`);
   },
   async ermgo(v) { const [sid, id, i] = v.split('|'), g = i !== '' && SUP(sid).lists[i]; await rpc('admin_remove', { p_supplier: +sid, p_dish: id ? +id : null, p_list: g ? g.name : null }); close(); await load(); toast('הוסר מהתפריט'); },
-  async make(v) { const o = await rpc('admin_create_order', { p_day: A.day, p_supplier: +v }); file = await makePdf(o); save(file); const sh = navigator.canShare?.({ files: [file] }); open(`${X}<div class="pad"><h2>המסמך מוכן</h2><p>${esc(o.supplier)}, יום ${DN[dow(o.day)]} ${dm(o.day)}. ${o.lines.reduce((s, l) => s + l.qty, 0)} מנות, עם השם של מי שהזמין ליד כל מנה.</p>${A.open ? '<p class="warn">ההזמנות ליום הזה עוד פתוחות, והכמויות יכולות להשתנות.</p>' : ''}${sh ? btn('share', '', 'שיתוף לספק', 'f') : ''}${btn('again', '', 'הורדה נוספת', 't f')}</div>`); await load(); },
-  async share() { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('השיתוף לא זמין כאן. הקובץ כבר ירד למכשיר'); } }, again() { save(file); },
+  async make(v) { const o = made = await rpc('admin_create_order', { p_day: A.day, p_supplier: +v }); file = await makePdf(o); const sh = navigator.canShare?.({ files: [file] }); open(`${X}<div class="pad"><div><h2>ההזמנה מוכנה</h2><p>${esc(o.supplier)}, יום ${DN[dow(o.day)]} ${dm(o.day)}. ${o.people.length === 1 ? 'מנה אחת' : o.people.length + ' מנות'}, עם השם של מי שהזמין ליד כל מנה.</p></div>${A.open ? '<p class="warn">ההזמנות ליום הזה עוד פתוחות, והכמויות יכולות להשתנות.</p>' : ''}<div class="two">${btn('dl', 'pdf', 'הורד PDF')}${btn('dl', 'docx', 'הורד DOCX')}</div>${sh ? btn('share', '', 'שיתוף לספק', 't f') : ''}${o.contact || o.phone || o.place ? '' : '<p class="mut sm">אפשר להוסיף איש קשר, טלפון ויעד למשלוח בהגדרות.</p>'}</div>`); await load(); },
+  dl(v) { save(v === 'pdf' ? file : makeDocx(made)); },
+  async share() { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('השיתוף לא זמין כאן. אפשר להוריד את הקובץ'); } },
   async approve(v) { const p = P.find(x => x.id === v); await rpc('admin_set_person', { p_id: v, p_name: p.name, p_role: 'cadet', p_status: 'approved' }); await load(); toast(p.name + ' אושר להזמנות'); },
   async reject(v) { const p = P.find(x => x.id === v); await rpc('admin_set_person', { p_id: v, p_name: p.name, p_role: 'cadet', p_status: 'blocked' }); await load(); toast('הבקשה נדחתה'); },
   edit(v) { const p = P.find(x => x.id === v); open(`${X}<form class="pad" id="pform" data-id="${v}"><div><h2>${esc(p.name)}</h2><p class="mut sm" dir="ltr" style="text-align:right">${esc(p.email)}</p><p class="mut sm">${p.orders} הזמנות עד היום</p></div><label class="fl" for="pn">שם מלא<input id="pn" required minlength="4" maxlength="60" value="${esc(p.name)}"></label><label class="fl" for="pr">הרשאה<select id="pr" ${p.self ? 'disabled' : ''}><option value="cadet">חניך: מזמין לעצמו בלבד</option><option value="admin" ${p.role === 'admin' ? 'selected' : ''}>מנהל: רואה את כולם ומנהל</option></select></label><label class="fl" for="ps">גישה<select id="ps" ${p.self ? 'disabled' : ''}><option value="approved">פעיל</option><option value="blocked" ${p.status === 'blocked' ? 'selected' : ''}>חסום</option></select></label><button class="btn f">שמירה</button>${p.self ? '' : `<button type="button" class="btn x f" data-a="del" data-v="${v}">מחיקת המשתמש</button>`}</form>`); },
   del(v) { const p = P.find(x => x.id === v); open(`<div class="pad"><h2>למחוק את ${esc(p.name)}?</h2><p>השם, המייל וכל ההזמנות שלו יימחקו. אי אפשר לשחזר. מי שנמחק יכול להירשם שוב, וכדי למנוע כניסה צריך לחסום.</p>${btn('dodel', v, 'מחיקה לצמיתות', 'x f')}${btn('close', '', 'חזרה', 't f')}</div>`); },
   async dodel(v) { await rpc('admin_delete_person', { p_id: v }); close(); await load(); toast('המשתמש נמחק'); },
-  async ssave() { await rpc('admin_save_settings', { p_cutoff: $('cut').value || CF.cutoff, p_sunday: $('sun').value || DS.sunday_cutoff, p_arrival: $('arr').value || CF.arrival }); await load(); toast('ההגדרות נשמרו'); },
+  async auto(v) { await rpc('admin_auto_close', { p_on: !!v }); const f = ['cut', 'sun', 'arr', 'con', 'tel', 'plc'], t = f.map(i => $(i).value); await load(); f.forEach((i, k) => $(i).value = t[k]); toast(v ? 'סגירה אוטומטית דלוקה' : 'סגירה אוטומטית כבויה'); },
+  async ssave() { await rpc('admin_save_settings', { p_cutoff: $('cut').value || CF.cutoff, p_sunday: $('sun').value || DS.sunday_cutoff, p_arrival: $('arr').value || CF.arrival, p_contact: $('con').value, p_phone: $('tel').value, p_place: $('plc').value }); await load(); toast('ההגדרות נשמרו'); },
   week() { const n = DS.next; open(`${X}<div class="pad"><div><h2>פתיחת הזמנות לשבוע הבא</h2><p>ההזמנות לימים ${dm(n)} עד ${dm(addDay(n, 4))} ייפתחו לכולם.</p></div><p class="warn">כל ההזמנות של השבוע שנגמר יימחקו לצמיתות, כולל ההזמנות שנוצרו לספקים. אי אפשר לשחזר אותן.</p><p class="mut">הנרשמים, הספקים, התפריט וההגדרות נשארים.</p>${btn('weekgo', n, 'מחיקה ופתיחת השבוע', 'x f')}${btn('close', '', 'חזרה', 't f')}</div>`); },
   async weekgo(v) { await rpc('admin_open_week', { p_week: v }); A = null; close(); await load(); toast('ההזמנות לשבוע הבא נפתחו'); },
   async dayclose(v) { const [d, c] = v.split('|'); await rpc('admin_close_day', { p_day: d, p_closed: !!c }); await load(); toast(`יום ${DN[dow(d)]} ${dm(d)} ${c ? 'נסגר' : 'נפתח'}`); }
