@@ -196,16 +196,13 @@ async function makePdf(o) {
   const T = (s, x, y, z, w = 400) => { g.font = `${w} ${z}px Rubik, Arial, sans-serif`; g.fillText(s, x, y); }, R = W - 110;
   const jpgs = [], flush = async () => jpgs.push(new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', .9))).arrayBuffer()));
   const wrap = (s, z, w, max) => { g.font = `${w} ${z}px Rubik, Arial, sans-serif`; const out = []; let cur = ''; for (const x of s.split(' ')) { const nx = cur ? cur + ' ' + x : x; if (cur && g.measureText(nx).width > max) { out.push(cur); cur = x; } else cur = nx; } return [...out, cur]; };
-  // How many of each dish, in two columns, then one row per order: name, dish and choices.
-  const sum = Object.entries(o.people.reduce((m, p) => { m[p.dish] = (m[p.dish] || 0) + 1; return m; }, {})), DX = R - 390;
-  const cells = sum.map(([d, n]) => ({ n, t: wrap(d, 36, 400, 380) }));
+  // The total, then one row per order: name, dish and choices.
+  const DX = R - 390;
   const rows = o.people.map(p => { const n = wrap(p.name, 36, 700, 360), a = wrap(p.dish, 36, 600, 610), b = p.prefs ? wrap(p.prefs, 32, 400, 620) : []; g.font = '600 36px Rubik, Arial, sans-serif'; const w = g.measureText(a[0]).width + 26; g.font = '400 32px Rubik, Arial, sans-serif'; const one = b.length && a.length === 1 && w + g.measureText(p.prefs).width <= 640; return { n, a, b, one: one && w, h: 20 + Math.max(n.length * 44, a.length * 44 + (one ? 0 : b.length * 40)) }; });
   const head = y => { g.fillRect(110, y, W - 220, 4); T('שם', R, y + 48, 32); T('מנה', DX, y + 48, 32); return y + 66; };
-  const pages = [[]]; let y = 480;
+  const pages = [[]], first = 450; let y = first + 66;
   T('הזמנת צהריים', R, 170, 68, 700); T('ספק: ' + o.supplier, R, 250, 42); T(`יום ${DN[dow(o.day)]}, ${dm(o.day)}.${o.day.slice(0, 4)}. שעת הגעה: ${o.arrival}`, R, 312, 42);
   T(`סך הכול ${o.people.length === 1 ? 'מנה אחת' : o.people.length + ' מנות'}`, R, 410, 46, 700);
-  for (let i = 0; i < cells.length; i += 2) { const two = cells.slice(i, i + 2); two.forEach((k, j) => { const x = R - j * 520; T(String(k.n), x, y, 38, 700); k.t.forEach((t, q) => T(t, x - 70, y + q * 42, 36)); }); y += 14 + 42 * Math.max(...two.map(k => k.t.length)); }
-  const first = y; y += 66;
   for (const r of rows) { if (y + r.h > Hh - 110) { pages.push([]); y = 216; } pages[pages.length - 1].push(r); y += r.h; }
   for (const [i, page] of pages.entries()) {
     if (i) { g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#111'; T(`הזמנת צהריים, ${o.supplier}, ${dm(o.day)}`, R, 110, 38, 600); }
