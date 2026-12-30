@@ -17,7 +17,8 @@ const errText = e => /fetch|network/i.test(e?.message || '') ? 'אין חיבו�
 async function rpc(n, a) { const { data, error } = await sb.rpc(n, a); if (error) throw error; return data; }
 const btn = (a, v, t, c = '') => `<button class="btn ${c}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
 const sw = (a, v, on, l) => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(l)}" data-a="${a}" data-v="${esc(v)}"></button>`;
-const logo = () => `<img src="${esc(C.logo)}" alt="" width="42" height="42">`;
+const logo = () => `<img src="${esc(C.logo)}" alt="Havatzawolt">`;
+const mark = '<img class="mark" src="mark.svg" alt="Havatzawolt" width="360" height="202">';
 const I = { back: '<path d="M5 12h14M13 6l6 6-6 6"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-5 4-6 8-6s7 1 8 6"/>', orders: '<path d="M5 8h14l-1 12H6ZM9 8a3 3 0 0 1 6 0"/>', menu: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 6-3 10h3"/>', settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
 I.people = I.user;
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -70,8 +71,8 @@ async function load() {
   } catch (e) { if (/הרשאה/.test(e.message || '')) { view = 'home'; return start(); } toast(errText(e)); if (!H) app.innerHTML = `<div class="center"><h1>הדף לא נטען</h1>${btn('retry', '', 'ניסיון נוסף')}</div>`; }
 }
 const topbar = () => view === 'home'
-  ? `<header class="top"><div class="in">${logo()}${me.role === 'admin' ? '<button class="lnk" data-a="view" data-v="admin">מעבר לניהול</button>' : ''}<button class="rd" data-a="acct" aria-label="החשבון שלי">${ic('user')}</button></div></header>`
-  : `<header class="top adm"><div class="in wide">${logo()}<nav class="tabs" aria-label="ניהול">${[['orders', 'הזמנות'], ['people', 'נרשמים'], ['menu', 'תפריט'], ['settings', 'הגדרות']].map(([v, n]) => `<button data-a="tab" data-v="${v}" aria-pressed="${tab === v}">${ic(v)}${n}</button>`).join('')}</nav><button class="lnk" data-a="view" data-v="home">מעבר להזמנה שלי</button></div></header>`;
+  ? `<header class="top"><div class="in">${mark}${me.role === 'admin' ? '<button class="lnk" data-a="view" data-v="admin">מעבר לניהול</button>' : ''}<button class="rd" data-a="acct" aria-label="החשבון שלי">${ic('user')}</button></div></header>`
+  : `<header class="top adm"><div class="in wide">${mark}<nav class="tabs" aria-label="ניהול">${[['orders', 'הזמנות'], ['people', 'נרשמים'], ['menu', 'תפריט'], ['settings', 'הגדרות']].map(([v, n]) => `<button data-a="tab" data-v="${v}" aria-pressed="${tab === v}">${ic(v)}${n}</button>`).join('')}</nav><button class="lnk" data-a="view" data-v="home">להזמנה שלי</button></div></header>`;
 const late = d => (view === 'home' ? H : CF).auto === false || new Date(d.deadline) <= new Date(); // no closing hour ahead: open until a manager closes it
 const st = o => `<span class="${o ? 'k' : 'r'}">${o ? 'פתוח' : 'סגור'}</span>`;
 function draw() {
