@@ -279,7 +279,8 @@ const ACT = {
   retry: () => start(), async out() { await sb.auth.signOut(); me = H = A = null; view = 'home'; P = []; close(); login(); }, close,
   view(v) { close(); view = v; F = ''; return load(); }, tab(v) { tab = v; ED = false; F = ''; return load(); },
   day(v) { if (view === 'home') { day = v; draw(); } else { A.day = v; return load(); } },
-  acct() { open(`${X}<div class="pad"><h2>${esc(H?.name || '')}</h2>${me.role === 'admin' && view === 'home' ? btn('view', 'admin', 'מעבר לניהול', 't f') : ''}${btn('out', '', 'התנתקות', 'n f')}</div>`); },
+  acct() { open(`${X}<div class="pad"><h2>${esc(H?.name || '')}</h2>${btn('hist', '', 'היסטוריית הזמנות', 't f')}${me.role === 'admin' && view === 'home' ? btn('view', 'admin', 'מעבר לניהול', 't f') : ''}${btn('out', '', 'התנתקות', 'n f')}</div>`); },
+  async hist() { const l = await rpc('app_history'); open(`${X}<div class="pad hist"><h2>היסטוריית הזמנות</h2>${l.length ? `<div class="list">${l.map(o => `<div><b>${o.day.slice(8)}/${o.day.slice(5, 7)}</b><span class="g">${esc(o.supplier)} - ${esc(o.dish)}</span></div>`).join('')}</div>` : '<p class="mut">עדיין לא הזמנת אוכל בחבצוולט...</p>'}</div>`); },
   pick(v) { sel.days = sel.days.includes(v) ? sel.days.filter(x => x !== v) : [...sel.days, v]; dishDlg(true); },
   pref(v) { const [i, j] = v.split('|'), g = (selDish() || list(sel.sup)[0]).options[i], it = g.items[j], c = sel.ch[g.name] || []; sel.ch[g.name] = c.includes(it) ? c.filter(x => x !== it) : g.max === 1 ? [it] : [...c, it]; dishDlg(true); },
   main(v) { sel.dish = +v; const x = selDish(); sel.ch = Object.fromEntries(x.options.map(g => [g.name, (sel.ch[g.name] || []).filter(i => g.items.includes(i))])); dishDlg(true); },
@@ -340,7 +341,7 @@ const ACT = {
   async dodel(v) { await rpc('admin_delete_person', { p_id: v }); close(); await load(); toast('המשתמש נמחק'); },
   async auto(v) { await rpc('admin_auto_close', { p_on: !!v }); const f = ['cut', 'sun', 'arr', 'con', 'tel', 'plc'], t = f.map(i => $(i).value); await load(); f.forEach((i, k) => $(i).value = t[k]); toast(v ? 'סגירה אוטומטית דלוקה' : 'סגירה אוטומטית כבויה'); },
   async ssave() { await rpc('admin_save_settings', { p_cutoff: $('cut').value || CF.cutoff, p_sunday: $('sun').value || DS.sunday_cutoff, p_arrival: $('arr').value || CF.arrival, p_contact: $('con').value, p_phone: $('tel').value, p_place: $('plc').value }); await load(); toast('ההגדרות נשמרו'); },
-  week() { const n = DS.next; open(`${X}<div class="pad"><div><h2>פתיחת הזמנות לשבוע הבא</h2><p>ההזמנות לימים ${dm(n)} עד ${dm(addDay(n, 4))} ייפתחו לכולם.</p></div><p class="warn">כל ההזמנות של השבוע שנגמר יימחקו לצמיתות, כולל ההזמנות שנוצרו לספקים. אי אפשר לשחזר אותן.</p><p class="mut">הנרשמים, הספקים, התפריט וההגדרות נשארים.</p>${btn('weekgo', n, 'מחיקה ופתיחת השבוע', 'x f')}${btn('close', '', 'חזרה', 't f')}</div>`); },
+  week() { const n = DS.next; open(`${X}<div class="pad"><div><h2>פתיחת הזמנות לשבוע הבא</h2><p>ההזמנות לימים ${dm(n)} עד ${dm(addDay(n, 4))} ייפתחו לכולם.</p></div><p class="warn">כל ההזמנות של השבוע שנגמר יימחקו לצמיתות, כולל ההזמנות שנוצרו לספקים. אי אפשר לשחזר אותן.</p><p class="mut">הנרשמים, הספקים, התפריט וההגדרות נשארים, וגם היסטוריית ההזמנות שכל אחד רואה בפרופיל שלו.</p>${btn('weekgo', n, 'מחיקה ופתיחת השבוע', 'x f')}${btn('close', '', 'חזרה', 't f')}</div>`); },
   async weekgo(v) { await rpc('admin_open_week', { p_week: v }); A = null; close(); await load(); toast('ההזמנות לשבוע הבא נפתחו'); },
   async dayclose(v) { const [d, c] = v.split('|'); await rpc('admin_close_day', { p_day: d, p_closed: !!c }); await load(); toast(`יום ${DN[dow(d)]} ${dm(d)} ${c ? 'נסגר' : 'נפתח'}`); }
 };
