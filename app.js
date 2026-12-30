@@ -1,7 +1,9 @@
 (() => {
 'use strict';
 const C = window.CFG;
-const sb = supabase.createClient(C.url, C.key);
+// Every request gives up after 12 seconds instead of hanging. The lock: iOS can leave the browser-wide one held after the home-screen app was in the background, and then sign-in waits forever.
+const timed = (u, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t)); };
+const sb = supabase.createClient(C.url, C.key, { global: { fetch: timed }, auth: { lock: (n, t, f) => f() } });
 const $ = id => document.getElementById(id), app = $('app'), dlg = $('dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const TZ = 'Asia/Jerusalem', DN = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -13,7 +15,7 @@ const dl = t => hm(t) === '00:00' ? 'חצות, בלילה שבין שבת לרא
 let me = null, H = null, day = null, view = 'home', tab = 'orders', A = null, F = '', P = [], CF = null, DS = null, OFF = [], M = null, MD = '', ED = false, CO = '', sel = null, busy = false;
 
 function toast(m) { const t = $('toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 3500); }
-const errText = e => /fetch|network/i.test(e?.message || '') ? 'אין חיבור לשרת. כדאי לבדוק אינטרנט ולנסות שוב' : e?.message || 'משהו השתבש, כדאי לנסות שוב';
+const errText = e => /fetch|network|abort/i.test(e?.message || '') ? 'אין חיבור לשרת. כדאי לבדוק אינטרנט ולנסות שוב' : e?.message || 'משהו השתבש, כדאי לנסות שוב';
 async function rpc(n, a) { const { data, error } = await sb.rpc(n, a); if (error) throw error; return data; }
 const btn = (a, v, t, c = '') => `<button class="btn ${c}" data-a="${a}" data-v="${esc(v)}">${t}</button>`;
 const sw = (a, v, on, l) => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(l)}" data-a="${a}" data-v="${esc(v)}"></button>`;
@@ -72,9 +74,12 @@ async function login() {
 }
 async function start() {
   const bad = await comeBack(); if (bad) toast(bad);
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) return login();
-  try { me = await rpc('app_me'); } catch (e) { app.innerHTML = `<div class="center"><h1>לא הצלחנו להתחבר</h1><p class="mut">${esc(errText(e))}</p>${btn('retry', '', 'ניסיון נוסף')}${btn('out', '', 'התנתקות', 't')}</div>`; return; }
+  try {
+    const { data: { session }, error } = await sb.auth.getSession();
+    if (!session && /Retryable/.test(error?.name || '')) throw error; // no connection: still signed in, so not the sign-in page
+    if (!session) return login();
+    me = await rpc('app_me');
+  } catch (e) { app.innerHTML = `<div class="center"><h1>לא הצלחנו להתחבר</h1><p class="mut">${esc(errText(e))}</p>${btn('retry', '', 'ניסיון נוסף')}${btn('out', '', 'התנתקות', 't')}</div>`; return; }
   if (!me.registered) { app.innerHTML = `<div class="center">${logo()}<form id="reg"><h1>נעים להכיר</h1><label class="fl" for="nm">שם מלא<input id="nm" autocomplete="name" maxlength="60" required></label><fieldset class="coh"><legend>מחזור</legend><div>${me.cohorts.map(c => `<label><input type="radio" name="co" value="${esc(c)}" required><span>${esc(c)}</span></label>`).join('')}</div></fieldset><button class="btn f">המשך</button></form>${btn('out', '', 'התנתקות', 't s')}</div>`; return; }
   if (me.status !== 'approved') { app.innerHTML = `<div class="center"><h1>${me.status === 'pending' ? 'הבקשה נשלחה לסגל' : 'אין לך גישה למערכת'}</h1><p class="mut">${me.status === 'pending' ? 'אחרי האישור אפשר להזמין. הדף מתעדכן כשחוזרים אליו.' : 'אם זו טעות, כדאי לפנות לסגל.'}</p>${me.status === 'pending' ? btn('retry', '', 'בדיקה אם אושר') : ''}${btn('out', '', 'התנתקות', 't')}</div>`; return; }
   load();
@@ -385,4 +390,5 @@ dlg.addEventListener('close', () => sel = null);
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !dlg.open && !busy && tab !== 'settings') me.status === 'approved' ? load() : start(); });
 start();
+navigator.serviceWorker?.register('sw.js').catch(() => { }); // keeps the site's files on the device, see sw.js
 })();

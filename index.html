@@ -10,7 +10,12 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Havatzawolt">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Rubik:wght@400;600;700;800&display=swap">
+<script>
+// Runs before anything else is fetched: whatever gets stuck, the spinner never stays forever. If the page does arrive later it replaces this message.
+setTimeout(function () { var s = document.querySelector('#app .spin'); if (s) s.parentNode.innerHTML = '<h1>הטעינה מתעכבת</h1><p class="mut">כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.</p><button class="btn" onclick="location.reload()">נסה שוב</button>'; }, 10000);
+</script>
+<link rel="preconnect" href="https://fltbpbnrkwjwstlntbxf.supabase.co" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Rubik:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
@@ -20,6 +25,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js?v=2"></script>
 <script src="art.js?v=20"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
