@@ -20,7 +20,7 @@ const sw = (a, v, on, l) => `<button class="sw" role="switch" aria-checked="${!!
 const logo = () => `<img src="${esc(C.logo)}" alt="Havatzawolt">`;
 const mark = '<img class="mark" src="mark.svg" alt="Havatzawolt" width="360" height="202">';
 const I = { back: '<path d="M5 12h14M13 6l6 6-6 6"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-5 4-6 8-6s7 1 8 6"/>', orders: '<path d="M5 8h14l-1 12H6ZM9 8a3 3 0 0 1 6 0"/>', menu: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 6-3 10h3"/>', settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' };
-I.people = I.user;
+I.people = I.user; I.cal = '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M12 12.5v5M9.5 15h5"/>';
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 // Each supplier has one drawn banner (art.js), chosen by what it sells.
 const scene = l => l.length && l.every(d => d.kind === 'meat' || d.kind === 'veg') ? 'trays' : l.some(d => d.kind === 'pasta') ? 'plates' : 'other';
@@ -100,13 +100,23 @@ const venues = () => `<div class="venues">${sups().map(s => { const l = H.dishes
 const when = () => `<span class="tm"><b>${H.arrival}</b>הגעה</span>`;
 
 const note = (d, o) => { const bad = (o.prefs || '').split(/, | · /).filter(i => OFF.some(b => b.s === o.supplier_id && b.i === i && (b.day === null || b.day === d.day))), m = d.no_suppliers.includes(o.supplier_id) ? NOSUP : d.no_dishes.includes(o.dish_id) || (o.gone && d.open) ? NODISH : bad.length ? 'לא זמין ביום זה: ' + esc(bad.join(', ')) : d.open && o.missing ? 'לא נבחרו העדפות למנה' : ''; return m ? `<p class="warn">${m}.${d.open ? ' כדאי להחליף מנה.' : ' כדאי לפנות לסגל.'}</p>` : ''; };
+// Calendar event of one order: starts at the arrival hour, half an hour long. It is a copy the cadet adds; it does not follow later changes.
+const CAL_MIN = 30;
+const arrive = d => { const g = new Date(`${d}T${H.arrival}:00Z`), p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(g).map(x => [x.type, x.value])); return new Date(2 * g - new Date(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`)); };
+const calTitle = o => { const got = (o.prefs || '').split(/, | · /).filter(i => i && i !== 'בלי תוספות'); return `הזמנה מ${o.supplier} - ` + (o.kind === 'pasta' && got.length === 1 ? o.dish + ' ' + got[0] : and([o.dish, ...(o.kind === 'salad' || got.length > 2 ? [] : got)])); };
+function calLinks(d, o) {
+  const z = t => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), a = arrive(d), dates = [z(a), z(+a + CAL_MIN * 6e4)], t = calTitle(o);
+  const line = s => { let out = '', n = 0; for (const c of s) { const w = new TextEncoder().encode(c).length; if (n + w > 73) { out += '\r\n '; n = 1; } out += c; n += w; } return out; }; // calendar files allow 75 bytes a line
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Havatzawolt//HE', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${d}-${Date.now()}@havatzawolt.github.io`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${dates[0]}`, `DTEND:${dates[1]}`, 'SUMMARY:' + t.replace(/[\\;,]/g, '\\$&'), 'END:VEVENT', 'END:VCALENDAR', ''].map(line).join('\r\n');
+  return { google: 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: t, dates: dates.join('/'), ctz: TZ }), file: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics) };
+}
 function home() {
   const d = today();
   if (!d) return '<h1>בא לי לאכול</h1><p class="mut">אין כרגע ימים פתוחים להזמנה.</p>';
   const over = H.today > H.days[H.days.length - 1].day, o = d.order;
   const got = o ? (o.prefs || '').split(/, | · /).filter(Boolean) : [], bare = got[0] === 'בלי תוספות', side = o && /עם סלט/.test(o.description || '');
   const what = bare ? (side ? 'סלט, ' : '') + got[0] : and([...got, ...(side ? ['סלט'] : [])]);
-  const body = o ? `<section class="card order">${one(o.kind)}<div class="od"><div class="row"><div class="g"><p class="k">הוזמן מ${esc(o.supplier)} ליום ${DN[dow(d.day)]}</p><h1>${esc(o.dish)}</h1>${what ? `<p class="mut">${esc(what)}</p>` : ''}</div>${when()}</div>${note(d, o)}${d.open ? `<div class="two">${btn('swap', '', 'החלפת מנה', 't')}${btn('cancel', d.day, 'ביטול ההזמנה', 'n')}</div>` : ''}</div></section>`
+  const body = o ? `<section class="card order">${one(o.kind)}<div class="od"><div class="row"><div class="g"><p class="k">הוזמן מ${esc(o.supplier)} ליום ${DN[dow(d.day)]}</p><h1>${esc(o.dish)}</h1>${what ? `<p class="mut">${esc(what)}</p>` : ''}</div>${when()}</div>${note(d, o)}${+arrive(d.day) > Date.now() ? btn('cal', d.day, ic('cal') + 'הוספה ליומן', 't f cal') : ''}${d.open ? `<div class="two">${btn('swap', '', 'החלפת מנה', 't')}${btn('cancel', d.day, 'ביטול ההזמנה', 'n')}</div>` : ''}</div></section>`
     : d.open ? venues() : `<section class="empty"><h2>${over ? 'השבוע נגמר' : 'יום ' + DN[dow(d.day)] + ' סגור להזמנות'}</h2><p class="mut">${over ? 'ההזמנות לשבוע הבא עוד לא נפתחו.' : 'לא רשומה לך הזמנה ליום הזה.'}</p></section>`;
   return `<h1>${o ? 'הצהריים שלך' : 'בא לי לאכול'}</h1>
   <div class="days" role="group" aria-label="בחירת יום">${H.days.map(x => `<button class="day ${x.order ? 'has' : ''}" data-a="day" data-v="${x.day}" aria-pressed="${x.day === day}">${DN[dow(x.day)]}<b>${dm(x.day)}</b>${st(x.open)}${x.order ? '<i class="ck" role="img" aria-label="הוזמן"></i>' : ''}</button>`).join('')}</div>
@@ -271,7 +281,11 @@ const ACT = {
   async order() {
     const n = sel.days.length, d = sel.days[0], x = selDish(), c = x.options.flatMap(g => g.items.filter(i => (sel.ch[g.name] || []).includes(i)));
     await rpc('app_order', { p_days: sel.days, p_dish: sel.dish, p_choices: sel.ch }); close(); if (!H.days.some(y => y.day === day && y.order)) day = d; await load();
-    open(`${one(x.kind)}<div class="pad"><div><h1>ההזמנה נקלטה</h1><p>${esc(x.name)}${c.length ? ' עם ' + esc(and(c)) : ''}</p><p class="mut">${n > 1 ? n + ' ימים' : 'יום ' + DN[dow(d)] + ' ' + dm(d)}, מגיע בשעה ${H.arrival}</p></div>${btn('close', '', 'סגירה', 'f')}</div>`);
+    open(`${one(x.kind)}<div class="pad"><div><h1>ההזמנה נקלטה</h1><p>${esc(x.name)}${c.length ? ' עם ' + esc(and(c)) : ''}</p><p class="mut">${n > 1 ? n + ' ימים' : 'יום ' + DN[dow(d)] + ' ' + dm(d)}, מגיע בשעה ${H.arrival}</p></div>${n === 1 ? btn('cal', d, ic('cal') + 'הוספה ליומן', 't f cal') : ''}${btn('close', '', 'סגירה', 'f')}</div>`);
+  },
+  cal(v) {
+    const o = H.days.find(d => d.day === v).order, l = calLinks(v, o), ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), apple = ios || /Mac/.test(ua), other = ios && !(/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|GSA\/|OPiOS|FBA|Instagram/.test(ua));
+    open(`${X}<div class="pad"><div><h2>${esc(calTitle(o))}</h2><p class="mut">יום ${DN[dow(v)]} ${dm(v)} בשעה ${H.arrival}, לחצי שעה</p></div><div class="two"><a class="btn" href="${esc(l.google)}" target="_blank" rel="noopener">יומן גוגל</a>${other ? '' : `<a class="btn t" href="${esc(l.file)}" download="havatzawolt-${v}.ics">${apple ? 'יומן אפל' : 'יומן אחר'}</a>`}</div><p class="mut sm">${other ? 'כדי להוסיף ליומן של אפל, צריך לפתוח את האתר בספארי. ' : ''}אם ההזמנה תשתנה או תתבטל, צריך לעדכן את היומן ידנית.</p></div>`);
   },
   cancel(v) { open(`<div class="pad"><h2>לבטל את ההזמנה ליום ${DN[dow(v)]}?</h2><p class="mut">אפשר להזמין שוב עד הסגירה.</p>${btn('docancel', v, 'ביטול ההזמנה', 'x f')}${btn('close', '', 'להשאיר', 't f')}</div>`); },
   async docancel(v) { await rpc('app_cancel', { p_day: v }); close(); await load(); toast('ההזמנה בוטלה'); },
