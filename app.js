@@ -37,6 +37,17 @@ const close = () => { if (dlg.open) dlg.close(); sel = null; };
 const X = '<button class="x" data-a="close" aria-label="סגירה">×</button>', BACK = `<button class="x" data-a="close" aria-label="חזרה">${ic('back')}</button>`;
 
 /* sign-in */
+// Opened from a home-screen icon as an app: Google's pop-up cannot answer back there, so the whole page goes to Google and returns with the token.
+const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const KEY = 'signin';
+async function comeBack() {
+  const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('id_token') && !q.has('error')) return;
+  history.replaceState(null, '', location.pathname);
+  let k = null; try { k = JSON.parse(localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch (e) { }
+  if (!q.has('id_token') || !k || k.state !== q.get('state')) return 'הכניסה לא הושלמה, כדאי לנסות שוב';
+  const { error } = await sb.auth.signInWithIdToken({ provider: 'google', token: q.get('id_token'), nonce: k.raw });
+  return error && errText(error);
+}
 async function login() {
   app.innerHTML = `<div class="login">${one('meat')}<div class="box"><img class="lg" src="${esc(C.logo)}" alt="Havatzawolt"><h1>צהריים עד המתחם</h1><p class="mut">נכנסים פעם אחת ונשארים מחוברים</p><div id="g"></div><p class="mut sm" id="gmsg" hidden></p></div></div>`;
   const raw = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
@@ -49,11 +60,17 @@ async function login() {
     } });
     google.accounts.id.renderButton($('g'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'he', width: 280 });
   };
+  if (INSTALLED && C.google) {
+    $('g').innerHTML = btn('google', '', 'המשך עם גוגל', 'f'); const state = crypto.randomUUID();
+    ACT.google = () => { localStorage.setItem(KEY, JSON.stringify({ raw, state })); location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: C.google, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: hash, state, prompt: 'select_account', hl: 'he' })); };
+    return;
+  }
   if (!C.google) { $('gmsg').hidden = false; $('gmsg').textContent = 'הכניסה עם גוגל תיפתח בקרוב.'; return; }
   if (window.google?.accounts) return draw();
   const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = draw; s.onerror = fail; document.head.append(s);
 }
 async function start() {
+  const bad = await comeBack(); if (bad) toast(bad);
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return login();
   try { me = await rpc('app_me'); } catch (e) { app.innerHTML = `<div class="center"><h1>לא הצלחנו להתחבר</h1><p class="mut">${esc(errText(e))}</p>${btn('retry', '', 'ניסיון נוסף')}${btn('out', '', 'התנתקות', 't')}</div>`; return; }
